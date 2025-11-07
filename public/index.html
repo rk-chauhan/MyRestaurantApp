@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Login - Restaurant App</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="container">
+  <h1>🔐 <span id="formTitle">Login</span></h1>
+
+  <!-- Login Form -->
+  <div id="loginForm">
+    <input id="username" placeholder="Username" />
+    <input id="password" type="password" placeholder="Password" />
+    <button id="loginBtn">Login</button>
+  </div>
+
+  <!-- Register Form -->
+  <div id="registerForm" style="display: none;">
+    <input id="regUsername" placeholder="Username" />
+    <input id="regPassword" type="password" placeholder="Password" />
+    <button id="registerBtn">Register</button>
+  </div>
+
+  <div id="loginMsg"></div>
+
+  <p class="toggleText">
+    <span id="toggleForm">Don’t have an account? Register</span>
+  </p>
+</div>
+
+<script src="js/login.js"></script>
+</body>
+</html>

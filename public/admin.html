@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Admin Dashboard - Restaurant App</title>
+  <link rel="stylesheet" href="css/menu.css">
+</head>
+<body>
+  <div class="container">
+    <h1>🍽️ Admin Dashboard</h1>
+    <div id="welcome"></div>
+    <button id="logoutBtn">Logout</button>
+
+    <h2>Manage Menu Items</h2>
+    <div id="items"></div>
+
+    <h3>Add New Item</h3>
+    <input id="newName" placeholder="Item name">
+    <input id="newPrice" type="number" placeholder="Price">
+    <input id="newQty" type="number" placeholder="Quantity">
+    <button id="addItemBtn">Add Item</button>
+    <div id="adminMsg"></div>
+
+    <h2>Recent Orders</h2>
+    <div id="orders"></div>
+  </div>
+
+  <script>
+    // ----------------------------
+    // 🔒 Access Control Check
+    // ----------------------------
+    const API_BASE = '../api';
+    // const user = JSON.parse(localStorage.getItem('user'));
+
+
+    const user = JSON.parse(localStorage.getItem('user'));
+    if (!user || user.role !== 'admin') {
+      window.location.href = 'index.html';  // stays the same
+    }
+
+
+    // ----------------------------
+    // 🧭 Welcome Message + Logout
+    // ----------------------------
+    document.getElementById('welcome').textContent = `Welcome, ${user.username} (${user.role})`;
+
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+      localStorage.removeItem('user');
+      window.location.href = 'index.html';
+    });
+
+    // ----------------------------
+    // 📦 Load & Manage Items
+    // ----------------------------
+    async function loadItems() {
+    try {
+    const res = await fetch(`${API_BASE}/items.php`);
+    const data = await res.json();
+    const div = document.getElementById('items');
+    div.innerHTML = '';
+
+    // ✅ Only show active items
+    data.items
+      .filter(it => it.active == 1)
+      .forEach(it => {
+        const row = document.createElement('div');
+        row.innerHTML = `
+          <strong>${it.name}</strong> - ₹${it.price} | Qty: ${it.quantity}
+          <button onclick="deleteItem(${it.id})">🗑️</button>
+        `;
+        div.appendChild(row);
+      });
+
+  } catch (err) {
+    console.error('Error loading items', err);
+  }
+}
+
+
+    // ----------------------------
+    // 🧾 Load Orders
+    // ----------------------------
+    async function loadOrders() {
+      try {
+        const res = await fetch(`${API_BASE}/order_list.php`);
+        const data = await res.json();
+        const div = document.getElementById('orders');
+        div.innerHTML = '';
+
+        data.orders.forEach(o => {
+          const row = document.createElement('div');
+          row.innerHTML = `Order #${o.id} | Total: ₹${o.total} | ${o.created_at}`;
+          div.appendChild(row);
+        });
+      } catch (err) {
+        console.error('Error loading orders', err);
+      }
+    }
+
+    // ----------------------------
+    // ➕ Add Item
+    // ----------------------------
+    document.getElementById('addItemBtn').addEventListener('click', async () => {
+      const name = document.getElementById('newName').value.trim();
+      const price = parseFloat(document.getElementById('newPrice').value);
+      const qty = parseInt(document.getElementById('newQty').value);
+
+      if (!name || isNaN(price) || isNaN(qty)) {
+        alert('All fields are required!');
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/add_item.php`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, price, quantity: qty })
+        });
+        const data = await res.json();
+
+        document.getElementById('adminMsg').textContent = data.success
+          ? '✅ Item added successfully!'
+          : `❌ ${data.error}`;
+
+        await loadItems();
+      } catch (err) {
+        document.getElementById('adminMsg').textContent = 'Network error.';
+      }
+    });
+
+    // ----------------------------
+    // 🗑️ Delete Item
+    // ----------------------------
+    async function deleteItem(id) {
+  if (!confirm('Delete this item?')) return;
+  try {
+    const res = await fetch(`${API_BASE}/delete_item.php?id=${id}`, { method: 'DELETE' });
+    const data = await res.json();
+
+    document.getElementById('adminMsg').textContent = data.success
+      ? '🗑️ Item deleted successfully!'
+      : `❌ ${data.error}`;
+
+    if (data.success) {
+      await loadItems(); // refresh the list immediately
+    }
+  } catch (err) {
+    document.getElementById('adminMsg').textContent = 'Network error.';
+  }
+}
+
+
+    // ----------------------------
+    // 🚀 Initialize
+    // ----------------------------
+    window.addEventListener('load', () => {
+      loadItems();
+      loadOrders();
+    });
+  </script>
+
+  <script>
+document.getElementById('logoutBtn').addEventListener('click', async () => {
+  try {
+    await fetch('../api/logout.php', { method: 'POST' });
+  } catch (err) {
+    console.error('Logout request failed', err);
+  }
+
+  localStorage.removeItem('user');  // clear local cache
+  window.location.href = 'index.html'; // redirect to login page
+});
+</script>
+
+</body>
+</html>

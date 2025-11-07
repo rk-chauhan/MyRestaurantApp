@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Restaurant Menu</title>
+<link rel="stylesheet" href="css/menu.css">
+</head>
+<body>
+<div class="container">
+  <h1>Restaurant Menu</h1>
+  <div id="menu"></div>
+
+  <h2>Your Order</h2>
+  <div id="cart"></div>
+  <div class="actions">
+    <button id="placeOrderBtn">Place Order</button>
+  </div>
+
+  <div id="message" aria-live="polite"></div>
+  <div><button id="logoutBtn">Logout</button></div>
+</div>
+
+<script>
+const API_BASE = '../api';
+const user = JSON.parse(localStorage.getItem('user'));
+
+// 🔒 Login check
+if (!user) {
+  window.location.href = 'index.html';
+}
+
+// ----------------------------
+// 🧭 Logout functionality
+// ----------------------------
+document.getElementById('logoutBtn').addEventListener('click', async () => {
+  try {
+    await fetch(`${API_BASE}/logout.php`, { method: 'POST' });
+  } catch (err) {
+    console.error('Logout request failed', err);
+  }
+  localStorage.removeItem('user');
+  window.location.href = 'index.html';
+});
+
+// ----------------------------
+// Cart and menu state
+// ----------------------------
+let cart = {};
+let itemsData = [];
+
+// ----------------------------
+// Load menu items (active only)
+// ----------------------------
+async function loadItems() {
+  try {
+    const res = await fetch(`${API_BASE}/items.php`);
+    const data = await res.json();
+    itemsData = data.items; // store globally for cart rendering
+    const container = document.getElementById('menu');
+    container.innerHTML = '';
+
+    data.items
+      .filter(item => item.active == 1)  // only show active items
+      .forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'item-card';
+        card.style.opacity = item.in_stock ? '1' : '0.5';
+        card.style.pointerEvents = item.in_stock ? 'auto' : 'none';
+
+        card.innerHTML = `
+          <h3>${escapeHtml(item.name)}</h3>
+          <p>Price: ₹${Number(item.price).toFixed(2)}</p>
+          <p>Available: ${item.quantity}</p>
+          <label>
+            Quantity: 
+            <input type="number" id="qty-${item.id}" value="1" min="1" max="${item.quantity}" style="width:60px;">
+          </label>
+          <button ${!item.in_stock ? 'disabled' : ''}>Add to Cart</button>
+        `;
+
+        if (item.in_stock) {
+          const qtyInput = card.querySelector(`#qty-${item.id}`);
+          const addBtn = card.querySelector('button');
+          addBtn.addEventListener('click', () => {
+            const qty = parseInt(qtyInput.value, 10);
+            if (isNaN(qty) || qty <= 0) return alert('Enter a valid quantity.');
+            if (qty > item.quantity) return alert('Cannot order more than available stock.');
+            addToCart(item.id, qty);
+
+            item.quantity -= qty; // reduce available quantity immediately
+            
+            if(item.quantity <= 0){
+              item.in_stock = false;
+              addBtn.disabled = true;
+              card.style.opacity = '0.5';
+              card.style.pointerEvents = 'none';
+            }
+            // 3️⃣ Update UI: Available and input max
+            const availableP = card.querySelector('p:nth-of-type(2)'); // second <p> is Available
+            if (availableP) availableP.textContent = `Available: ${item.quantity}`;
+            qtyInput.max = item.quantity;
+            if (parseInt(qtyInput.value,10) > item.quantity) qtyInput.value = item.quantity; // adjust input if over
+        });
+        }
+
+        container.appendChild(card);
+      });
+
+    renderCart();
+  } catch (err) {
+    console.error('Error loading items', err);
+    showMessage('Failed to load menu items.');
+  }
+}
+
+// ----------------------------
+// Cart management functions
+// ----------------------------
+function addToCart(itemId, qty) {
+  const existing = cart[itemId] || 0;
+  cart[itemId] = existing + qty;
+  renderCart();
+}
+
+function renderCart() {
+  const container = document.getElementById('cart');
+  container.innerHTML = '';
+  const keys = Object.keys(cart);
+  if(keys.length === 0){ container.textContent = 'Cart is empty'; return; }
+  let total = 0;
+  keys.forEach(id => {
+    const it = itemsData.find(i=>i.id==id);
+    const qty = cart[id];
+    const row = document.createElement('div'); row.className = 'cart-row';
+    row.innerHTML = `<div>${escapeHtml(it.name)} x ${qty}</div><div>₹ ${Number(it.price*qty).toFixed(2)}</div>`;
+    container.appendChild(row);
+    total += it.price * qty;
+  });
+  const totalRow = document.createElement('div'); totalRow.className='cart-row';
+  totalRow.innerHTML = `<strong>Total</strong><strong>₹ ${total.toFixed(2)}</strong>`;
+  container.appendChild(totalRow);
+}
+
+// ----------------------------
+// Place order
+// ----------------------------
+document.getElementById('placeOrderBtn').addEventListener('click', async () => {
+  const keys = Object.keys(cart);
+  if(keys.length === 0) return alert('Cart empty');
+
+  const payload = { items: keys.map(k=>({ item_id: parseInt(k,10), qty: cart[k] })) };
+
+  try {
+    const res = await fetch(`${API_BASE}/orders.php`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if(data.error) {
+      showMessage('Error: ' + data.error);
+    } else {
+      showMessage('Order placed! ID: ' + data.order_id + ' | Total ₹ ' + data.total);
+      cart = {};
+      loadItems();
+    }
+  } catch(err) {
+    showMessage('Network error');
+  }
+});
+
+// ----------------------------
+// Utility functions
+// ----------------------------
+function showMessage(msg) {
+  const el = document.getElementById('message');
+  if(el) el.textContent = msg;
+}
+
+function escapeHtml(s) {
+  if (!s) return '';
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// ----------------------------
+// Initialize
+// ----------------------------
+window.addEventListener('load', loadItems);
+</script>
+
+</body>
+</html>
