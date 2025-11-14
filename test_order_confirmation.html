@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Test Order Confirmation</title>
+<link rel="stylesheet" href="public/css/menu.css">
+<style>
+  body { padding: 20px; background: #f5f5f5; }
+  .test-section { background: white; padding: 20px; margin: 20px 0; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+  .test-btn { padding: 12px 20px; margin: 8px; cursor: pointer; font-size: 14px; border: none; border-radius: 4px; font-weight: bold; }
+  .test-btn-primary { background: #1860f0; color: white; }
+  .test-btn-danger { background: #d32f2f; color: white; }
+  .instructions { background: #e8f5e9; padding: 15px; margin: 20px 0; border-left: 4px solid #4caf50; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🧪 Order Confirmation Test</h1>
+  
+  <div class="instructions">
+    <h3>✅ Instructions</h3>
+    <p>This page tests the order confirmation display <strong>without making a real API call</strong>.</p>
+    <p>Click any "Test Order" button below and the confirmation should appear immediately below.</p>
+    <p><strong>Tip:</strong> Open DevTools (F12) Console to see debug messages.</p>
+  </div>
+
+  <div class="test-section">
+    <h2>Test Cases</h2>
+    <button class="test-btn test-btn-primary" onclick="testOrder1()">Test Order #1 (Simple)</button>
+    <button class="test-btn test-btn-primary" onclick="testOrder2()">Test Order #2 (Multiple)</button>
+    <button class="test-btn test-btn-primary" onclick="testOrder3()">Test Order #3 (With Variants)</button>
+    <button class="test-btn test-btn-danger" onclick="clearConfirmation()">Clear Display</button>
+  </div>
+
+  <div class="test-section">
+    <h2>Confirmation Display Area</h2>
+    <div id="orderConfirmation" style="margin-top: 20px;"></div>
+  </div>
+
+</div>
+
+<script>
+function displayOrderConfirmation(orderId, items, total) {
+  console.log('🎉 displayOrderConfirmation called with:', {orderId, items, total});
+  
+  const confirmDiv = document.getElementById('orderConfirmation');
+  if (!confirmDiv) {
+    console.error('❌ orderConfirmation div not found!');
+    return;
+  }
+  
+  console.log('✅ Found orderConfirmation div');
+  
+  // Build items HTML
+  let itemsHtml = '';
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const itemTotal = item.price * item.qty;
+    const variantText = item.variant ? ' (' + item.variant + ')' : '';
+    itemsHtml += '<div class="order-item"><span class="order-item-name">' + item.name + variantText + '</span><span class="order-item-qty">x' + item.qty + '</span><span class="order-item-price">₹' + itemTotal.toFixed(2) + '</span></div>';
+  }
+  
+  const totalFormatted = total.toFixed(2);
+  
+  const html = `<div class="order-confirmation-card">
+    <h2 style="color:#4caf50; margin-top:0;">✅ Order Placed Successfully!</h2>
+    <div class="order-id"><strong>Order ID:</strong> <span style="font-size:18px; font-weight:bold; color:#1860f0;">#${orderId}</span></div>
+    <hr style="margin:15px 0;">
+    <div class="order-items">
+      <strong>Order Details:</strong>
+      ${itemsHtml}
+    </div>
+    <hr style="margin:15px 0;">
+    <div class="order-total"><strong>Total Amount:</strong> <span style="font-size:18px; color:#1860f0; font-weight:bold;">₹${totalFormatted}</span></div>
+    <p style="color:#666; font-style:italic; margin-top:15px; font-size:14px;">Thank you for shopping with us...!! 🙏</p>
+    <p style="color:#666; font-size:14px; margin-bottom:0;">Your order will be prepared and delivered soon.</p>
+    <button id="newOrderBtn" style="margin-top:15px; padding:10px 20px; background:#4caf50; color:white; border:none; border-radius:4px; cursor:pointer; font-size:14px; font-weight:bold;">Continue Shopping</button>
+  </div>`;
+  
+  confirmDiv.innerHTML = html;
+  confirmDiv.style.display = 'block';
+  confirmDiv.style.marginTop = '20px';
+  
+  console.log('✅ HTML set and display set to block');
+  
+  // Scroll to confirmation
+  setTimeout(() => {
+    confirmDiv.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 100);
+  
+  // Add continue shopping button listener
+  const continueBtn = document.getElementById('newOrderBtn');
+  if (continueBtn) {
+    continueBtn.onclick = function() {
+      console.log('🔄 Continue Shopping clicked');
+      confirmDiv.innerHTML = '';
+      confirmDiv.style.display = 'none';
+    };
+    console.log('✅ Continue button listener added');
+  }
+}
+
+function testOrder1() {
+  console.clear();
+  console.log('🧪 Test Order #1 - Simple');
+  displayOrderConfirmation(101, 
+    [{name: 'Pizza Margherita', qty: 1, price: 250, variant: null}], 
+    250
+  );
+}
+
+function testOrder2() {
+  console.clear();
+  console.log('🧪 Test Order #2 - Multiple Items');
+  displayOrderConfirmation(102, 
+    [
+      {name: 'Biryani', qty: 2, price: 180, variant: null},
+      {name: 'Naan', qty: 4, price: 30, variant: null},
+      {name: 'Coke', qty: 2, price: 50, variant: null}
+    ], 
+    700
+  );
+}
+
+function testOrder3() {
+  console.clear();
+  console.log('🧪 Test Order #3 - With Variants');
+  displayOrderConfirmation(103, 
+    [
+      {name: 'Coffee', qty: 2, price: 100, variant: 'Hot Espresso'},
+      {name: 'Tea', qty: 1, price: 50, variant: 'Green Tea'},
+      {name: 'Samosa', qty: 4, price: 20, variant: null}
+    ], 
+    370
+  );
+}
+
+function clearConfirmation() {
+  console.log('🧹 Clearing confirmation');
+  const confirmDiv = document.getElementById('orderConfirmation');
+  if (confirmDiv) {
+    confirmDiv.innerHTML = '';
+    confirmDiv.style.display = 'none';
+    console.log('✅ Cleared');
+  }
+}
+</script>
+
+</body>
+</html>

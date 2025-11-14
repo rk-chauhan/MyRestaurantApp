@@ -24,29 +24,50 @@ try {
     $orderId = $pdo->lastInsertId();
 
     $orderTotal = 0;
-    $stmtSelect = $pdo->prepare("SELECT id, price, quantity FROM items WHERE id = ?");
-    $stmtUpdate = $pdo->prepare("UPDATE items SET quantity = ? WHERE id = ?");
-    $stmtInsertOrderItem = $pdo->prepare("INSERT INTO order_items(order_id, item_id, qty, price) VALUES(?, ?, ?, ?)");
+    $stmtSelectItem = $pdo->prepare("SELECT id, price, quantity FROM items WHERE id = ?");
+    $stmtUpdateItem = $pdo->prepare("UPDATE items SET quantity = ? WHERE id = ?");
+
+    $stmtSelectSub = $pdo->prepare("SELECT id, price, quantity, item_id FROM sub_items WHERE id = ?");
+    $stmtUpdateSub = $pdo->prepare("UPDATE sub_items SET quantity = ? WHERE id = ?");
+
+    $stmtInsertOrderItem = $pdo->prepare("INSERT INTO order_items(order_id, item_id, sub_item_id, qty, price) VALUES(?, ?, ?, ?, ?)");
 
     foreach ($input['items'] as $entry) {
         $itemId = (int)$entry['item_id'];
         $qty = (int)$entry['qty'];
+        $subItemId = isset($entry['sub_item_id']) ? (int)$entry['sub_item_id'] : 0;
 
-        // Fetch item details
-        $stmtSelect->execute([$itemId]);
-        $item = $stmtSelect->fetch(PDO::FETCH_ASSOC);
-        if (!$item) throw new Exception("Item not found (ID: $itemId)");
-        if ($item['quantity'] < $qty) throw new Exception("Insufficient stock for item ID $itemId");
+        if ($subItemId > 0) {
+            // Order for a specific sub-item/variant
+            $stmtSelectSub->execute([$subItemId]);
+            $sub = $stmtSelectSub->fetch(PDO::FETCH_ASSOC);
+            if (!$sub) throw new Exception("Sub-item not found (ID: $subItemId)");
+            if ($sub['quantity'] < $qty) throw new Exception("Insufficient stock for sub-item ID $subItemId");
 
-        // Update quantity in stock
-        $newQty = $item['quantity'] - $qty;
-        $stmtUpdate->execute([$newQty, $itemId]);
+            // Decrease sub-item stock
+            $newSubQty = $sub['quantity'] - $qty;
+            $stmtUpdateSub->execute([$newSubQty, $subItemId]);
 
-        // Insert into order_items
-        $stmtInsertOrderItem->execute([$orderId, $itemId, $qty, $item['price']]);
+            // Insert order_item with sub_item_id
+            $stmtInsertOrderItem->execute([$orderId, $sub['item_id'], $subItemId, $qty, $sub['price']]);
 
-        // Add to total
-        $orderTotal += $item['price'] * $qty;
+            $orderTotal += $sub['price'] * $qty;
+        } else {
+            // Regular item order
+            $stmtSelectItem->execute([$itemId]);
+            $item = $stmtSelectItem->fetch(PDO::FETCH_ASSOC);
+            if (!$item) throw new Exception("Item not found (ID: $itemId)");
+            if ($item['quantity'] < $qty) throw new Exception("Insufficient stock for item ID $itemId");
+
+            // Update quantity in stock
+            $newQty = $item['quantity'] - $qty;
+            $stmtUpdateItem->execute([$newQty, $itemId]);
+
+            // Insert into order_items without sub_item
+            $stmtInsertOrderItem->execute([$orderId, $itemId, null, $qty, $item['price']]);
+
+            $orderTotal += $item['price'] * $qty;
+        }
     }
 
     // 2️⃣ Update total in orders

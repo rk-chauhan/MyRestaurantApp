@@ -12,8 +12,12 @@ if (!$id) {
 }
 
 try {
-    // Soft delete the item AND set quantity to 0
-    $stmt = $pdo->prepare("UPDATE items SET active = 0, quantity = 0 WHERE id = ?");
+    // Delete associated sub-items first (if any)
+    $stmt = $pdo->prepare("DELETE FROM sub_items WHERE item_id = ?");
+    $stmt->execute([$id]);
+
+    // Delete the item record
+    $stmt = $pdo->prepare("DELETE FROM items WHERE id = ?");
     $stmt->execute([$id]);
     echo json_encode(['success' => true]);
 } catch (Exception $e) {

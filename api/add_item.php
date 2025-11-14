@@ -12,31 +12,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(200); exit; }
 try {
     $data = json_decode(file_get_contents('php://input'), true);
 
-    if (empty($data['name']) || !isset($data['price']) || !isset($data['quantity'])) {
+    if (empty($data['name']) || !isset($data['is_parent'])) {
         throw new Exception('Missing fields');
     }
 
     $name = trim($data['name']);
-    $price = floatval($data['price']);
-    $quantity = intval($data['quantity']);
-
-    if ($price <= 0 || $quantity <= 0) {
-        throw new Exception('Price and quantity must be > 0');
-    }
+    $isParent = $data['is_parent'] ? 1 : 0;
+    $price = isset($data['price']) ? floatval($data['price']) : 0;
+    $quantity = isset($data['quantity']) ? intval($data['quantity']) : 0;
 
     // Check for existing item (case-insensitive)
-    $stmt = $pdo->prepare("SELECT id, quantity, active FROM items WHERE LOWER(name) = LOWER(?)");
+    $stmt = $pdo->prepare("SELECT id, quantity FROM items WHERE LOWER(name) = LOWER(?)");
     $stmt->execute([$name]);
     $existing = $stmt->fetch(PDO::FETCH_ASSOC);
 
     if ($existing) {
-        // If item was soft-deleted, reactivate
-        $stmt = $pdo->prepare("UPDATE items SET price = ?, quantity = quantity + ?, active = 1 WHERE id = ?");
-        $stmt->execute([$price, $quantity, $existing['id']]);
+        // Update existing item (merge stock)
+        $stmt = $pdo->prepare("UPDATE items SET price = ?, quantity = quantity + ?, is_parent = ? WHERE id = ?");
+        $stmt->execute([$price, $quantity, $isParent, $existing['id']]);
         echo json_encode(['success' => true, 'message' => 'Existing item updated']);
     } else {
-        $stmt = $pdo->prepare("INSERT INTO items (name, price, quantity, active, created_at) VALUES (?, ?, ?, 1, NOW())");
-        $stmt->execute([$name, $price, $quantity]);
+        $stmt = $pdo->prepare("INSERT INTO items (name, price, quantity, is_parent, created_at) VALUES (?, ?, ?, ?, NOW())");
+        $stmt->execute([$name, $price, $quantity, $isParent]);
         echo json_encode(['success' => true, 'message' => 'New item added']);
     }
 } catch (Exception $e) {

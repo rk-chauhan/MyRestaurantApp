@@ -18,6 +18,7 @@
     <input id="newName" placeholder="Item name">
     <input id="newPrice" type="number" placeholder="Price">
     <input id="newQty" type="number" placeholder="Quantity">
+  <label><input type="checkbox" id="newIsParent"> Has variants / sub-items</label>
     <button id="addItemBtn">Add Item</button>
     <div id="adminMsg"></div>
 
@@ -53,28 +54,67 @@
     // 📦 Load & Manage Items
     // ----------------------------
     async function loadItems() {
-    try {
-    const res = await fetch(`${API_BASE}/items.php`);
-    const data = await res.json();
-    const div = document.getElementById('items');
-    div.innerHTML = '';
+      try {
+        const res = await fetch(`${API_BASE}/items.php`);
+        const data = await res.json();
+        const div = document.getElementById('items');
+        div.innerHTML = '';
 
-    // ✅ Only show active items
-    data.items
-      .filter(it => it.active == 1)
-      .forEach(it => {
-        const row = document.createElement('div');
-        row.innerHTML = `
-          <strong>${it.name}</strong> - ₹${it.price} | Qty: ${it.quantity}
-          <button onclick="deleteItem(${it.id})">🗑️</button>
-        `;
-        div.appendChild(row);
-      });
+        const itemsList = data.success && Array.isArray(data.data) ? data.data : (data.items || []);
+        itemsList.forEach(it => {
+          const row = document.createElement('div');
+          row.innerHTML = `
+            <strong>${it.name}</strong> - ₹${it.price} | Qty: ${it.quantity} ${it.is_parent? ' | Parent':''}
+            <button onclick="deleteItem(${it.id})">🗑️</button>
+          `;
 
-  } catch (err) {
-    console.error('Error loading items', err);
-  }
-}
+          // If this item is a parent, add a small sub-item manager (list + add form)
+          if (it.is_parent) {
+            const subContainer = document.createElement('div');
+            subContainer.style.marginLeft = '12px';
+            subContainer.innerHTML = `
+              <div id="subs-${it.id}">Loading variants...</div>
+              <div style="margin-top:6px">
+                <input id="sub-name-${it.id}" placeholder="Sub-item name">
+                <input id="sub-price-${it.id}" type="number" placeholder="Price" style="width:90px">
+                <input id="sub-qty-${it.id}" type="number" placeholder="Qty" style="width:70px">
+                <button id="sub-add-btn-${it.id}">Add Variant</button>
+              </div>
+            `;
+            row.appendChild(subContainer);
+
+            // bind add button
+            setTimeout(()=>{
+              const btn = document.getElementById(`sub-add-btn-${it.id}`);
+              if (btn) btn.addEventListener('click', ()=> addSubItem(it.id));
+            },0);
+
+            // load existing sub-items
+            (async ()=>{
+              try {
+                const r = await fetch(`${API_BASE}/sub_items.php?action=list&item_id=${it.id}`);
+                const d = await r.json();
+                const subsDiv = document.getElementById(`subs-${it.id}`);
+                if (!subsDiv) return;
+                if (d.success && Array.isArray(d.data) && d.data.length) {
+                  subsDiv.innerHTML = d.data.map(s=>`<div>• ${s.name} — ₹${s.price} | Qty: ${s.quantity} <button onclick=\"deleteSub(${s.id}, ${it.id})\">Delete</button></div>`).join('');
+                } else {
+                  subsDiv.innerHTML = '<small>No variants yet</small>';
+                }
+              } catch(e) {
+                const subsDiv = document.getElementById(`subs-${it.id}`);
+                if (subsDiv) subsDiv.textContent = 'Error loading variants';
+              }
+            })();
+          }
+
+          div.appendChild(row);
+        });
+
+      } catch (err) {
+        console.error('Error loading items', err);
+      }
+    }
 
 
     // ----------------------------
@@ -102,11 +142,12 @@
     // ----------------------------
     document.getElementById('addItemBtn').addEventListener('click', async () => {
       const name = document.getElementById('newName').value.trim();
-      const price = parseFloat(document.getElementById('newPrice').value);
-      const qty = parseInt(document.getElementById('newQty').value);
+      const price = parseFloat(document.getElementById('newPrice').value) || 0;
+      const qty = parseInt(document.getElementById('newQty').value) || 0;
+      const isParent = document.getElementById('newIsParent').checked;
 
-      if (!name || isNaN(price) || isNaN(qty)) {
-        alert('All fields are required!');
+      if (!name) {
+        alert('Name is required!');
         return;
       }
 
@@ -114,7 +155,7 @@
         const res = await fetch(`${API_BASE}/add_item.php`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, price, quantity: qty })
+          body: JSON.stringify({ name, price, quantity: qty, is_parent: isParent })
         });
         const data = await res.json();
 
@@ -157,6 +198,54 @@
       loadItems();
       loadOrders();
     });
+  </script>
+
+  <script>
+    // ----------------------------
+    // ➕ Add Sub-item (Variant)
+    // ----------------------------
+    async function addSubItem(parentId) {
+      const name = document.getElementById(`sub-name-${parentId}`).value.trim();
+      const price = parseFloat(document.getElementById(`sub-price-${parentId}`).value) || 0;
+      const qty = parseInt(document.getElementById(`sub-qty-${parentId}`).value) || 0;
+      if (!name) return alert('Sub-item name required');
+      try {
+        const res = await fetch(`${API_BASE}/sub_items.php?action=add`, {
+          method: 'POST',
+          headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({ item_id: parentId, name, price, quantity: qty })
+        });
+        const data = await res.json();
+        if (data.success) {
+          document.getElementById('adminMsg').textContent = '✅ Variant added';
+          // refresh items list to show new variant
+          await loadItems();
+        } else {
+          document.getElementById('adminMsg').textContent = '❌ ' + (data.error || 'Failed to add variant');
+        }
+      } catch (e) {
+        document.getElementById('adminMsg').textContent = 'Network error';
+      }
+    }
+
+    // ----------------------------
+    // 🗑️ Delete Sub-item
+    // ----------------------------
+    async function deleteSub(subId, parentId) {
+      if (!confirm('Delete this variant?')) return;
+      try {
+        const res = await fetch(`${API_BASE}/sub_items.php?action=delete&id=${subId}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (data.success) {
+          document.getElementById('adminMsg').textContent = '🗑️ Variant deleted';
+          await loadItems();
+        } else {
+          document.getElementById('adminMsg').textContent = '❌ ' + (data.error || 'Failed to delete');
+        }
+      } catch (e) {
+        document.getElementById('adminMsg').textContent = 'Network error';
+      }
+    }
   </script>
 
   <script>

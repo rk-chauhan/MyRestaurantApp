@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Test Place Order</title>
+<style>
+  body { font-family: Arial, sans-serif; padding: 20px; }
+  #log { border: 1px solid #ccc; padding: 10px; margin: 20px 0; height: 300px; overflow-y: auto; background: #f5f5f5; font-size: 12px; }
+  .log-entry { margin: 3px 0; padding: 3px; border-bottom: 1px dotted #ddd; }
+  .error { color: red; }
+  .success { color: green; }
+  button { padding: 10px 20px; margin: 10px 5px 10px 0; cursor: pointer; font-size: 14px; }
+  input { padding: 5px; margin: 5px 0; width: 200px; }
+</style>
+</head>
+<body>
+
+<h1>Test Place Order Flow</h1>
+
+<div>
+  <h2>Step 1: Initialize Cart</h2>
+  <button onclick="testInitCart()">Initialize Sample Cart</button>
+  <p>This will set up a test cart in localStorage</p>
+</div>
+
+<div>
+  <h2>Step 2: View Current State</h2>
+  <button onclick="viewState()">View App State</button>
+  <p id="stateOutput"></p>
+</div>
+
+<div>
+  <h2>Step 3: Trigger Place Order</h2>
+  <button onclick="testPlaceOrder()">Call placeOrder()</button>
+</div>
+
+<div>
+  <h2>Console Output</h2>
+  <div id="log"></div>
+  <button onclick="clearLog()">Clear Log</button>
+</div>
+
+<div id="orderConfirmation"></div>
+
+<script>
+  const API_BASE = '../api';
+  let cart = [];
+  let items = [];
+  
+  function log(msg, type = 'info') {
+    const logDiv = document.getElementById('log');
+    const entry = document.createElement('div');
+    entry.className = 'log-entry ' + (type === 'error' ? 'error' : type === 'success' ? 'success' : '');
+    const timestamp = new Date().toLocaleTimeString();
+    entry.textContent = `[${timestamp}] ${msg}`;
+    logDiv.appendChild(entry);
+    logDiv.scrollTop = logDiv.scrollHeight;
+  }
+  
+  function clearLog() {
+    document.getElementById('log').innerHTML = '';
+  }
+  
+  function testInitCart() {
+    cart = [
+      { key: 'i1', item_id: 1, sub_item_id: null, name: 'Cheese Pizza', variant: null, price: 100, qty: 2 },
+      { key: 'i3', item_id: 3, sub_item_id: null, name: 'French Fries', variant: null, price: 50, qty: 1 }
+    ];
+    localStorage.setItem('cart', JSON.stringify(cart));
+    log('✅ Sample cart initialized with 2 items', 'success');
+    log(`Cart: ${JSON.stringify(cart, null, 2)}`);
+  }
+  
+  function viewState() {
+    const savedCart = JSON.parse(localStorage.getItem('cart') || '[]');
+    const output = document.getElementById('stateOutput');
+    output.innerHTML = `
+      <pre>Cart items: ${savedCart.length}
+${JSON.stringify(savedCart, null, 2)}</pre>
+    `;
+    log(`✅ Current cart has ${savedCart.length} items`);
+  }
+  
+  function saveCartToStorage() {
+    try { localStorage.setItem('cart', JSON.stringify(cart)); } catch(e) {}
+  }
+  
+  function showThankYouMessage() {
+    log('🎉 showThankYouMessage() called', 'info');
+    const msgDiv = document.getElementById('orderConfirmation');
+    log('🔍 Found orderConfirmation div: ' + (!!msgDiv ? 'YES' : 'NO'), !!msgDiv ? 'success' : 'error');
+    if (!msgDiv) {
+      log('❌ orderConfirmation div not found!', 'error');
+      return;
+    }
+    
+    msgDiv.innerHTML = `
+      <div style="background:#e8f5e9; border:2px solid #4caf50; border-radius:8px; padding:20px; text-align:center;">
+        <h2 style="color:#4caf50; margin:0 0 10px 0;">✅ Thank You!</h2>
+        <p style="color:#333; font-size:16px; margin:10px 0;">Thank you for shopping with us...!!</p>
+        <p style="color:#666; font-size:14px; margin:10px 0;">Your order has been placed successfully.</p>
+        <button onclick="document.getElementById('orderConfirmation').innerHTML=''; document.getElementById('orderConfirmation').style.display='none'; document.getElementById('log').parentElement.querySelector('button').textContent='Message Closed';" style="padding:10px 20px; background:#4caf50; color:white; border:none; border-radius:4px; cursor:pointer; font-size:14px; font-weight:bold;">Continue Shopping</button>
+      </div>
+    `;
+    
+    msgDiv.style.display = 'block';
+    log('✅ Message displayed, scrolling into view...', 'success');
+    msgDiv.scrollIntoView({ behavior: 'smooth' });
+  }
+  
+  async function testPlaceOrder() {
+    log('🛒 testPlaceOrder() called', 'info');
+    
+    // Load from localStorage
+    const savedCart = JSON.parse(localStorage.getItem('cart') || '[]');
+    if (!savedCart.length) {
+      log('❌ Cart is empty! Initialize it first.', 'error');
+      return;
+    }
+    
+    log(`📦 Cart has ${savedCart.length} items`, 'info');
+    
+    const total = savedCart.reduce((s, c) => s + (c.price * c.qty), 0);
+    log('💰 Total: ' + total, 'info');
+    
+    const payload = {
+      items: savedCart.map(c => ({
+        item_id: c.item_id,
+        sub_item_id: c.sub_item_id,
+        qty: c.qty
+      })),
+      total: total
+    };
+    
+    log('📤 Payload prepared: ' + JSON.stringify(payload), 'info');
+    
+    try {
+      log('🌐 Fetching ' + API_BASE + '/orders.php...', 'info');
+      const res = await fetch(`${API_BASE}/orders.php`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      
+      log('📨 Response status: ' + res.status, res.status === 200 ? 'success' : 'error');
+      const data = await res.json();
+      log('📥 Response data: ' + JSON.stringify(data), 'info');
+      
+      if (data.error) {
+        log('❌ Server error: ' + data.error, 'error');
+        return;
+      }
+      
+      if (!data.order_id) {
+        log('❌ No order_id in response!', 'error');
+        return;
+      }
+      
+      log('✅ Order placed! ID: ' + data.order_id, 'success');
+      
+      // Show thank you message
+      showThankYouMessage();
+      
+      // Clear cart
+      localStorage.removeItem('cart');
+      log('🗑️ Cart cleared from localStorage', 'success');
+      
+    } catch(err) {
+      log('🔴 Fetch error: ' + err.message, 'error');
+    }
+  }
+  
+  // Initialize on page load
+  window.addEventListener('load', () => {
+    log('✅ Page loaded, ready for testing', 'success');
+  });
+</script>
+
+</body>
+</html>
