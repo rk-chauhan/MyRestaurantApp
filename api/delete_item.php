@@ -12,14 +12,17 @@ if (!$id) {
 }
 
 try {
-    // Delete associated sub-items first (if any)
+    // 1) DELETE sub-items permanently
     $stmt = $pdo->prepare("DELETE FROM sub_items WHERE item_id = ?");
     $stmt->execute([$id]);
 
-    // Delete the item record
-    $stmt = $pdo->prepare("DELETE FROM items WHERE id = ?");
+    // 2) SOFT DELETE the main item
+    // Do NOT delete physically → only set active = 0
+    $stmt = $pdo->prepare("UPDATE items SET active = 0 WHERE id = ?");
     $stmt->execute([$id]);
+
     echo json_encode(['success' => true]);
+
 } catch (Exception $e) {
     http_response_code(400);
     echo json_encode(['error' => $e->getMessage()]);

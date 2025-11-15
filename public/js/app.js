@@ -338,10 +338,11 @@ async function placeOrder(){
       return;
     }
     
-    console.log('✅ Order placed! ID:', data.order_id);
+  console.log('✅ Order placed! ID:', data.order_id);
     
-    // Show thank you message
-    showThankYouMessage();
+  // Show thank you message with net payable amount
+  // data.total is returned by the API (number)
+  showThankYouMessage(data.total);
     
     // Clear the cart
     cart = [];
@@ -366,28 +367,32 @@ async function placeOrder(){
   }
 }
 
-function showThankYouMessage() {
-  console.log('🎉 showThankYouMessage() called');
+function showThankYouMessage(total) {
+  console.log('🎉 showThankYouMessage() called with total:', total);
   const msgDiv = document.getElementById('orderConfirmation');
   console.log('🔍 Found orderConfirmation div:', !!msgDiv);
   if (!msgDiv) {
     console.error('❌ orderConfirmation div not found!');
     return;
   }
-  
+
+  const totalFormatted = (typeof total !== 'undefined' && total !== null) ? fmt(total) : null;
+  console.log('🔢 totalFormatted value:', totalFormatted);
+
   msgDiv.innerHTML = `
     <div style="background:#e8f5e9; border:2px solid #4caf50; border-radius:8px; padding:20px; text-align:center; margin-top: 20px;">
       <h2 style="color:#4caf50; margin:0 0 10px 0;">✅ Thank You!</h2>
       <p style="color:#333; font-size:16px; margin:10px 0;">Thank you for shopping with us...!!</p>
-      <p style="color:#666; font-size:14px; margin:10px 0;">Your order has been placed successfully.</p>
+      <p style="color:#666; font-size:14px; margin:6px 0;">Your order has been placed successfully.</p>
+      ${totalFormatted ? `<p id="netPayableText" style="color:#111; font-size:18px; font-weight:bold; margin:10px 0;">Net Payable: ₹ ${escapeHtml(totalFormatted)}</p>` : ''}
       <button id="continueShoppingBtn" style="padding:10px 20px; background:#4caf50; color:white; border:none; border-radius:4px; cursor:pointer; font-size:14px; font-weight:bold; margin-top:10px;">Continue Shopping</button>
     </div>
   `;
-  
+
   msgDiv.style.display = 'block';
   msgDiv.style.visibility = 'visible';
   console.log('✅ Message div set to display:block');
-  
+
   // Add click handler to continue button
   const continueBtn = document.getElementById('continueShoppingBtn');
   if (continueBtn) {
@@ -398,11 +403,14 @@ function showThankYouMessage() {
     });
     console.log('✅ Continue button click handler attached');
   }
-  
+
   // Scroll into view
   try {
     msgDiv.scrollIntoView({ behavior: 'smooth' });
     console.log('✅ Scrolled into view');
+    // Log whether net payable element exists in DOM
+    const netEl = document.getElementById('netPayableText');
+    console.log('💬 netPayableText element present:', !!netEl, netEl ? netEl.textContent : null);
   } catch(e) {
     console.log('⚠️ Scroll error:', e.message);
   }
@@ -417,6 +425,7 @@ function initUI() {
   console.log('🚀 Initializing UI...');
   const placeBtn = document.getElementById('placeOrderBtn');
   const clearBtn = document.getElementById('clearCartBtn');
+  const logoutBtn = document.getElementById('logoutBtn');
   const confirmDiv = document.getElementById('orderConfirmation');
   console.log('✅ Elements found:', { 
     placeBtn: !!placeBtn, 
@@ -434,6 +443,18 @@ function initUI() {
   if (clearBtn) {
     clearBtn.addEventListener('click', ()=>{ if (confirm('Clear cart?')) clearCart(); });
     console.log('✅ Clear Cart click listener added');
+  }
+  if (logoutBtn) {
+    logoutBtn.addEventListener('click', async () => {
+      try {
+        await fetch(`${API_BASE}/logout.php`, { method: 'POST' });
+      } catch (e) {
+        console.warn('Logout fetch failed, will still clear local state', e);
+      }
+      localStorage.removeItem('user');
+      window.location.href = 'index.html';
+    });
+    console.log('✅ Logout click listener added');
   }
   
   loadCartFromStorage();

@@ -28,11 +28,11 @@ try {
 
     if ($existing) {
         // Update existing item (merge stock)
-        $stmt = $pdo->prepare("UPDATE items SET price = ?, quantity = quantity + ?, is_parent = ? WHERE id = ?");
+        $stmt = $pdo->prepare("UPDATE items SET price = ?, quantity = quantity + ?, is_parent = ?, active = 1 WHERE id = ?");
         $stmt->execute([$price, $quantity, $isParent, $existing['id']]);
         echo json_encode(['success' => true, 'message' => 'Existing item updated']);
     } else {
-        $stmt = $pdo->prepare("INSERT INTO items (name, price, quantity, is_parent, created_at) VALUES (?, ?, ?, ?, NOW())");
+        $stmt = $pdo->prepare("INSERT INTO items (name, price, quantity, is_parent, active, created_at) VALUES (?, ?, ?, ?, NOW())");
         $stmt->execute([$name, $price, $quantity, $isParent]);
         echo json_encode(['success' => true, 'message' => 'New item added']);
     }
